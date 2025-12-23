@@ -1,122 +1,60 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
+import { useTodosStore, type Todo } from './stores/todos'
 
-// todo domain model
-interface Todo {
-  id: number
-  text: string
-  done: boolean
-}
+const store = useTodosStore()
 
-// reactive state
-const newTodo = ref<string>('')
-const todos = ref<Todo[]>([])
-
-// load saved todos if any
-const saved = localStorage.getItem('todos')
-if (saved) todos.value = JSON.parse(saved)
-
-// action add
-function addTodo() {
-  if (!newTodo.value.trim()) return
-
-  const todo: Todo = {
-    id: Date.now(),
-    done: false,
-    text: newTodo.value,
-  }
-
-  todos.value.push(todo)
-  newTodo.value = ''
-}
-
-// action done toggle
-function toggleTodo(id: number): void {
-  const todo = todos.value.find((t) => t.id === id)
-  if (todo) todo.done = !todo.done
-}
-
-// action delete
-function deleteTodo(id: number): void {
-  todos.value = todos.value.filter((t) => t.id !== id)
-}
-
-// action update
-const updateId = ref<number | null>(null)
-const newText = ref<string>('')
-function cancelUpdate(): void {
-  updateId.value = null
+const newText = ref('')
+function submitTodo() {
+  if (!newText.value.trim()) return
+  store.addTodo(newText.value)
   newText.value = ''
 }
-function startUpdate(todo: Todo): void {
-  updateId.value = todo.id
-  newText.value = todo.text
+
+const updateId = ref<number | null>(null)
+const updatedText = ref<string>('')
+function cancelUpdate(): void {
+  updateId.value = null
+  updatedText.value = ''
 }
-function updateTodo(): void {
-  if (!newText.value.trim() || updateId.value === null) return
-
-  const todo = todos.value.find((t) => t.id === updateId.value)
-  if (todo) {
-    todo.text = newText.value
-  }
-
+function initUpdate(targetTodo: Todo): void {
+  updateId.value = targetTodo.id
+  updatedText.value = targetTodo.text
+}
+function startUpdate() {
+  if (!updatedText.value.trim() || !updateId.value) return
+  store.updateTodo(updateId.value, updatedText.value)
   cancelUpdate()
 }
-
-// persist changes
-watch(
-  todos,
-  (val: Todo[]) => {
-    localStorage.setItem('todos', JSON.stringify(val))
-  },
-  { deep: true },
-)
 </script>
 
 <template>
   <main class="container">
     <h1>✨ Todo List</h1>
 
-    <form @submit.prevent="addTodo">
-      <input v-model="newTodo" placeholder="What shall we do today?" />
+    <form @submit.prevent="submitTodo">
+      <input v-model="newText" placeholder="What shall we do today?" />
       <button type="submit">Add</button>
     </form>
 
-    <div v-for="(todo, index) in todos" :key="todo.id">
+    <div v-for="(todo, index) in store.todos" :key="todo.id">
       <!-- Normal View -->
       <template v-if="updateId !== todo.id">
         <h2 :class="{ done: todo.done }">{{ index + 1 }}. {{ todo.text }}</h2>
 
         <div>
-          <button @click="toggleTodo(todo.id)">Mark</button>
-
-          <button @click="startUpdate(todo)" :disabled="todo.done">Update</button>
-          <!-- Optionally, directly call JavaScript expression: -->
-          <!-- <button @click="((updateId = todo.id), (newText = todo.text))" :disabled="todo.done">
-            Update
-          </button> -->
-          <!-- Or -->
-          <!-- <button
-            @click="
-              () => {
-                updateId = todo.id
-                newText = todo.text
-              }
-            "
-            :disabled="todo.done"
-          >
-            Update
-          </button> -->
-          <button @click="deleteTodo(todo.id)">Delete</button>
+          <button @click="store.toggleTodo(todo.id)">Mark</button>
+          <button @click="initUpdate(todo)" :disabled="todo.done">Update</button>
+          <button @click="store.deleteTodo(todo.id)">Delete</button>
         </div>
       </template>
 
       <!-- Edit View -->
       <template v-else>
-        <input v-model="newText" />
+        <input v-model="updatedText" />
 
         <div>
-          <button @click="updateTodo" :disabled="newText === ''">Save</button>
+          <button @click="startUpdate" :disabled="updatedText === ''">Save</button>
           <button @click="cancelUpdate">Cancel</button>
         </div>
       </template>
